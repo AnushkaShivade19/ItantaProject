@@ -29,6 +29,23 @@ DEFAULT_SQLITE_PATH = BACKEND_ROOT / "data" / "agentic.db"
 _engine: Engine | None = None
 
 
+_PG_PREFIXES = ("postgres://", "postgresql://", "postgresql+psycopg2://")
+
+
+def normalize_url(url: str) -> str:
+    """
+    Point any PostgreSQL URL at the installed driver (psycopg 3).
+
+    Hosting providers (Neon, Render, Heroku) hand out ``postgres://`` or
+    ``postgresql://`` URLs; SQLAlchemy would then look for ``psycopg2``,
+    which is not installed. Everything else is returned unchanged.
+    """
+    for prefix in _PG_PREFIXES:
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def database_url() -> str:
     """
     Resolve the database URL: ``DATABASE_URL`` from the environment or
@@ -46,7 +63,7 @@ def database_url() -> str:
         pass
     url = os.environ.get("DATABASE_URL", "").strip()
     if url:
-        return url
+        return normalize_url(url)
     DEFAULT_SQLITE_PATH.parent.mkdir(parents=True, exist_ok=True)
     return f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}"
 

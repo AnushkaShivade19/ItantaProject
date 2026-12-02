@@ -188,3 +188,13 @@ def test_import_legacy_json(tmp_path, monkeypatch) -> None:
         assert read_events(legacy["id"])[0]["message"] == "run created"
     finally:
         state_manager.delete(legacy["id"])
+
+
+def test_hosted_postgres_urls_use_the_installed_driver() -> None:
+    """Neon/Render/Heroku URLs (postgres://, postgresql://) must not require psycopg2."""
+    from db.engine import normalize_url
+
+    tail = "user:pw@ep-x.neon.tech/neondb?sslmode=require&channel_binding=require"
+    for prefix in ("postgres://", "postgresql://", "postgresql+psycopg2://", "postgresql+psycopg://"):
+        assert normalize_url(prefix + tail) == "postgresql+psycopg://" + tail
+    assert normalize_url("sqlite:///x.db") == "sqlite:///x.db"
