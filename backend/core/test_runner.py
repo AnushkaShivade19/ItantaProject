@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -46,10 +46,6 @@ class TestRun:
     runner: str = ""
     collection_error: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialise to a plain dict."""
-        return asdict(self)
 
 
 def _tail(text: str, limit: int = MAX_OUTPUT_CHARS) -> str:

@@ -1,40 +1,40 @@
-fastapi==0.110.1
-uvicorn==0.25.0
-boto3>=1.34.129
-requests-oauthlib>=2.0.0
-cryptography>=42.0.8
-python-dotenv>=1.0.1
-# pymongo/motor: not used by the framework itself — kept so generated MongoDB
-# projects (complexity tier 5) can run their tests in this environment.
-pymongo==4.5.0
-pydantic>=2.6.4
-email-validator>=2.2.0
-pyjwt>=2.10.1
-bcrypt==4.1.3
-passlib>=1.7.4
-tzdata>=2024.2
-motor==3.3.1
-pytest>=8.0.0
-black>=24.1.1
-isort>=5.13.2
-flake8>=7.0.0
-mypy>=1.8.0
-python-jose>=3.3.0
-requests>=2.31.0
-pandas>=2.2.0
-numpy>=1.26.0
-python-multipart>=0.0.9
-jq>=1.6.0
-typer>=0.9.0
-groq>=1.2.0
-pyyaml>=6.0.1
-rich>=13.7.0
-ruff>=0.4.0
-langchain-core>=0.1.0
-langgraph>=0.0.30
-litellm>=1.0.0
+# ================================================================
+# Framework runtime
+# ================================================================
+fastapi==0.110.1              # REST API (server.py)
+uvicorn==0.25.0               # ASGI server
+pydantic>=2.6.4               # typed run / task / agent state
+python-dotenv>=1.0.1          # API keys and DATABASE_URL from backend/.env
+pyyaml>=6.0.1                 # config/config.yaml
+rich>=13.7.0                  # CLI output (main.py)
+langgraph>=0.0.30             # orchestration graph
+litellm>=1.0.0                # one call format for Groq / OpenAI / Anthropic / Gemini
 
 # ---- persistence (db/) ----
 SQLAlchemy>=2.0,<2.1
-# PostgreSQL driver (DATABASE_URL=postgresql+psycopg://...) — the default database
-psycopg[binary]>=3.1
+psycopg[binary]>=3.1          # PostgreSQL driver (the default database)
+
+# ---- verification of generated code (run as subprocesses) ----
+pytest>=8.0.0
+ruff>=0.4.0
+mypy>=1.8.0
+
+# ================================================================
+# Libraries for the GENERATED projects
+# ----------------------------------------------------------------
+# Generated tests run in this same environment, so the stacks the
+# complexity tiers ask for must be importable here even though the
+# framework itself never imports them.
+# ================================================================
+httpx>=0.27                   # FastAPI TestClient (tier 1–4 APIs)
+python-multipart>=0.0.9       # FastAPI form / file endpoints
+email-validator>=2.2.0        # pydantic EmailStr
+requests>=2.31.0              # tier 3: third-party API clients
+pyjwt>=2.10.1                 # tier 4: JWT auth
+python-jose>=3.3.0            # tier 4: JWT (alternative library)
+cryptography>=42.0.8          # backend for python-jose
+passlib>=1.7.4                # tier 4: password hashing
+bcrypt==4.1.3                 # passlib's bcrypt backend
+pymongo==4.5.0                # tier 5: MongoDB
+motor==3.3.1                  # tier 5: async MongoDB
+tzdata>=2024.2                # time zones on slim images

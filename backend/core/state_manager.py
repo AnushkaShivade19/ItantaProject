@@ -287,11 +287,6 @@ class StateManager:
         self._now(run)
         self._after_write(run_id, self.repo.save_all(run.model_dump(mode="json"), self._versions.get(run_id)))
 
-    def save_snapshot(self, run_id: str) -> None:
-        """Full write of a run (kept for callers that mutate state in place)."""
-        if run_id in self._runs:
-            self._save_all(run_id)
-
     def _find_task(self, run_id: str, task_id: str) -> Task | None:
         return next((t for t in self._require(run_id).tasks if t.id == task_id), None)
 
@@ -474,11 +469,6 @@ class StateManager:
         """Set the test file path for a given task."""
         self.update_task(run_id, task_id, test_file_path=path)
         event(run_id, "info", "state", f"task test file set · {path}", task_id=task_id)
-
-    def set_task_code_files(self, run_id: str, task_id: str, paths: list[str]) -> None:
-        """Set the list of source code files created for a task."""
-        self.update_task(run_id, task_id, code_file_paths=list(paths))
-        event(run_id, "info", "state", f"task code files set · {len(paths)} file(s)", task_id=task_id)
 
     def update_task(self, run_id: str, task_id: str, **fields: Any) -> None:
         """Update arbitrary fields on a task (one row written)."""

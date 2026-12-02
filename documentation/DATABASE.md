@@ -24,12 +24,12 @@ Before this change the "database" was a folder of files:
 The data is **relational**: a run *has many* tasks, agent states, approvals, events, LLM calls, guardrail events, security findings and checkpoints, and they are queried together and across runs. Some parts are **documents** whose shape the framework doesn't control (LLM-generated spec, architecture, reports).
 
 **Choice: a relational database through SQLAlchemy 2.0, with JSON columns for the document-shaped parts.**
-**SQLite** is the default (one file, zero setup). **PostgreSQL** is used in production through `DATABASE_URL`, with no code changes.
+**PostgreSQL 16** is the default (local Docker, or Neon in production) through `DATABASE_URL`. Without it the same code falls back to a **SQLite** file, which the test suite uses.
 
 | Option | Fit | Verdict |
 |---|---|---|
-| **SQLite (WAL)** | Zero infrastructure (NFR-04: "no mandatory cloud infra"), one file, full SQL, transactions, foreign keys, JSON1. WAL lets dashboard readers run alongside the writer | ✅ **Default** |
-| **PostgreSQL** | Same schema; `JSONB`, many concurrent writers, horizontal API scaling, managed hosting | ✅ **Production** (`docker-compose.yml`) |
+| **SQLite (WAL)** | Zero infrastructure (NFR-04: "no mandatory cloud infra"), one file, full SQL, transactions, foreign keys, JSON1. WAL lets dashboard readers run alongside the writer | ✅ **Fallback** (tests, no-setup runs) |
+| **PostgreSQL** | Same schema; `JSONB`, many concurrent writers, horizontal API scaling, managed hosting | ✅ **Default** (`docker compose`, Neon) |
 | MongoDB | Good for free-form documents, but this data is mostly relational (joins, aggregates, FK integrity, multi-row transactions). Needs a server. It was configured and unused | ❌ |
 | Redis | Fast, but memory-first, with no relational queries or durable audit-log semantics | ❌ (could be a cache or queue later) |
 | Plain JSON files (before) | Simple, but see §1 | ❌ |
@@ -48,6 +48,7 @@ erDiagram
     runs ||--o{ guardrail_events : flags
     runs ||--o{ security_findings : audits
     runs ||--o{ checkpoints : snapshots
+    runs ||--o{ project_files : "generated code"
 
     runs {
         string id PK
@@ -137,6 +138,13 @@ erDiagram
         json meta
         json state "RunState snapshot"
     }
+    project_files {
+        string run_id PK,FK
+        string path PK
+        text content
+        int bytes
+        string sha256 "skip unchanged files"
+    }
 ```
 
 - **Normalised** where data is queried or filtered (status, tasks, calls, findings). **JSON** where it is a document.
@@ -202,7 +210,7 @@ SQLite settings (`db/engine.py`): `journal_mode=WAL` (readers never block the wr
 
 ## 7. Known limitations and next steps
 
-- **PostgreSQL:** the full suite (62 tests) passes on PostgreSQL 16 as well as SQLite. The copy from the old SQLite file was checked table by table (30 runs, 5,074 events, 132 LLM calls).
+- **PostgreSQL:** the full suite (66 tests) passes on PostgreSQL 16 as well as SQLite. The copy from the old SQLite file was checked table by table (30 runs, 5,074 events, 132 LLM calls).
 - **Migrations:** `create_all` + a version row is enough for v1. The next schema change should introduce **Alembic**.
 - **Sync driver inside async FastAPI:** each statement takes well under a millisecond on SQLite. For high-concurrency PostgreSQL, move to the SQLAlchemy async engine (`asyncpg`/`psycopg` async).
 - **Retention:** `events` grows with every run. Add a prune policy (for example "keep 90 days") or partition `events` by month on PostgreSQL.

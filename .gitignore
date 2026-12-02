@@ -107,3 +107,6 @@ backend/build/
 # Large media and local secrets are never committed
 demoVideo.mp4
 *.mp4
+
+# Personal interview notes (kept locally, not published)
+documentation/INTERVIEW_GUIDE.md

@@ -51,6 +51,7 @@ services:
       - "3000:3000"
     environment:
       - WATCHPACK_POLLING=true
+      - REACT_APP_BACKEND_URL=http://localhost:8000   # the browser calls the API on the host
     depends_on:
       - backend
 
