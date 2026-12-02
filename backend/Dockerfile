@@ -20,4 +20,5 @@ EXPOSE 8000
 # Start the server by default. 
 # To run the CLI pipeline directly instead, you can override the command:
 # docker run <image> python -m main run "Build a simple calculator"
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8000"]
+# Hosts such as Render pass the port in $PORT; locally it defaults to 8000.
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-8000}"]

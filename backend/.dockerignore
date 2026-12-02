@@ -1,0 +1,15 @@
+# Never bake secrets or local state into the image
+.env
+.env.*
+*.env
+.venv/
+venv/
+data/
+logs/
+output_projects/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
