@@ -14,6 +14,7 @@ import asyncio
 import logging
 import os
 import re
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,8 @@ class HealthResponse(BaseModel):
     phase: str
     groq_key_configured: bool
     database: dict[str, str] = {}
+    memory_mb: float | None = None
+    active_runs: int = 0
     timestamp: str
 
 
@@ -178,8 +181,22 @@ async def health() -> HealthResponse:
         phase="sdlc-pipeline",
         groq_key_configured=bool(os.environ.get("GROQ_API_KEY")),
         database=describe_db(),
+        memory_mb=_rss_mb(),
+        active_runs=len(_active_runs),
         timestamp=datetime.now(timezone.utc).isoformat(),
     )
+
+
+def _rss_mb() -> float | None:
+    """Resident memory of this process in MB (Linux /proc; None elsewhere)."""
+    try:
+        with open("/proc/self/status", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except OSError:
+        return None
+    return None
 
 
 @api_router.get("/config")
@@ -599,13 +616,26 @@ async def run_summary(run_id: str) -> dict[str, Any]:
 
 
 # ---------------- Background execution ----------------
-async def _execute_run(run_id: str) -> None:
+# Pipelines run on their own event loop in a dedicated thread. Agents call
+# blocking code (pytest/ruff/mypy subprocesses, file copies); on the web
+# server's loop that froze every request — including the host's health
+# check, which then restarted the instance and killed the run.
+_pipeline_loop = asyncio.new_event_loop()
+threading.Thread(target=_pipeline_loop.run_forever, name="pipeline-loop", daemon=True).start()
+
+
+def _execute_run(run_id: str) -> None:
     """
-    Execute the orchestrator run in the background.
+    Schedule a run on the pipeline thread and return immediately.
 
     Args:
         run_id (str): The ID of the run to execute.
     """
+    asyncio.run_coroutine_threadsafe(_pipeline(run_id), _pipeline_loop)
+
+
+async def _pipeline(run_id: str) -> None:
+    """Execute (or resume) one run's graph on the pipeline loop."""
     _active_runs.add(run_id)
     try:
         await orchestrator.run(run_id)
