@@ -7,6 +7,8 @@ import ChatPanel from "./components/ChatPanel";
 import Home from "./components/Home";
 import ConfigPanel from "./components/ConfigPanel";
 import Resizer, { useWidth } from "./components/Resizer";
+import MobileShell from "./components/MobileShell";
+import { useIsMobile } from "./hooks/useIsMobile";
 import { useAgenticBoot } from "./hooks/useAgenticBoot";
 import { useActiveRun } from "./hooks/useActiveRun";
 import { fetchRuns } from "./lib/api";
@@ -48,6 +50,7 @@ export default function App() {
   const { health, config, pipeline, agents: agentsCfg, error } = useAgenticBoot();
   const { run, events, error: runError } = useActiveRun(activeId);
   const [runs, reloadRuns] = useRuns();
+  const mobile = useIsMobile();
   // Adjustable columns (remembered per browser).
   const [railW, setRailW, railDef] = useWidth("skynet.w.rail", 236, 200, 380);
   const [agentsW, setAgentsW, agentsDef] = useWidth("skynet.w.agents", 280, 220, 460);
@@ -91,6 +94,16 @@ export default function App() {
       Backend offline — start it with <span className="font-mono">uvicorn server:app</span>
     </div>
   );
+
+  // Phones get their own layout: one full-screen view at a time with a bottom tab bar.
+  if (mobile) {
+    return (
+      <MobileShell run={run} events={events} runs={runs} activeId={activeId} health={health} pipeline={pipeline}
+        statuses={statuses} labels={labels} selected={selected} outputAgent={outputAgent} tab={tab} onTab={setTab}
+        onPickAgent={(n) => setPicked(n)} onOpenRun={openRun} onNew={newProject} onStarted={started}
+        config={config} agentsCfg={agentsCfg} error={error} />
+    );
+  }
 
   if (settings) {
     return (

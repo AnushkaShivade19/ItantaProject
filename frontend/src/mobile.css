@@ -1,0 +1,62 @@
+/* =================================================================
+   Phone layout (MobileShell, < 768 px)
+   One view at a time · top bar · bottom tab bar · projects drawer
+   ================================================================= */
+.m-shell {
+    height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+    background: var(--bg); overflow: hidden;
+}
+.m-top {
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+    padding: 10px 12px; padding-top: max(10px, env(safe-area-inset-top));
+    border-bottom: 1px solid var(--border-subtle); background: var(--pane);
+}
+.m-banner { font-size: 12.5px; padding: 8px 14px; color: var(--state-error); border-bottom: 1px solid var(--border-subtle); }
+.m-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.m-body > * { flex: 1; min-height: 0; }
+
+/* bottom tab bar */
+.m-tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); flex-shrink: 0;
+    border-top: 1px solid var(--border-subtle); background: var(--pane);
+    padding-bottom: env(safe-area-inset-bottom);
+}
+.m-tab {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0 9px;
+    font-size: 11.5px; color: var(--text-muted); position: relative; transition: color .15s ease;
+}
+.m-tab[data-active="true"] { color: var(--text-primary); }
+.m-tab[data-active="true"]::before {
+    content: ""; position: absolute; top: -1px; left: 30%; right: 30%; height: 2px; border-radius: 2px; background: var(--accent);
+    animation: rise .25s var(--ease) both;
+}
+.m-tab-icon { position: relative; display: grid; place-items: center; }
+.m-badge { position: absolute; top: -2px; right: -5px; width: 9px; height: 9px; border-radius: 99px; background: var(--state-warning); box-shadow: 0 0 0 2px var(--pane); animation: pulseDot 1.4s infinite; }
+.m-spark { position: absolute; top: -6px; right: -10px; }
+
+/* projects drawer */
+.m-drawer {
+    position: fixed; inset: 0 auto 0 0; z-index: 60; width: min(86vw, 320px);
+    background: var(--pane); border-right: 1px solid var(--border-subtle);
+    padding-top: env(safe-area-inset-top); animation: drawerIn .22s var(--ease) both;
+}
+.m-drawer .prail { width: 100%; min-width: 0; }
+@keyframes drawerIn { from { transform: translateX(-100%); } to { transform: none; } }
+
+/* components inside the phone layout */
+.m-shell .home { padding: 0 0 6vh; }
+.m-shell .home-title { font-size: 30px; margin-bottom: 20px; }
+.m-shell .home-tabs { padding-left: 10px; }
+.m-shell .home-tab { padding: 0 12px; font-size: 13px; }
+.m-shell .composer textarea { font-size: 16px; }          /* 16px stops iOS zooming into the field */
+.m-shell .col-head { height: 44px; }
+.m-shell .code-browser { flex-direction: column; }
+.m-shell .code-tree { width: 100%; max-height: 34%; border-right: 0; border-bottom: 1px solid var(--border-subtle); }
+.m-shell .code-pre { font-size: 12.5px; }
+.m-shell .code-ln { width: 36px; padding-right: 10px; }
+.m-shell .api-row { grid-template-columns: 56px 1fr; }
+.m-shell .api-row > :last-child { grid-column: 1 / -1; }
+.m-shell .utab { padding: 0 9px; }
+.m-shell .vnode-row { min-height: 44px; }                 /* comfortable touch targets */
+.m-shell .rail-item { padding: 10px 9px; }
+.m-shell .col-chat, .m-shell [data-testid="chat-panel"] { width: 100%; }

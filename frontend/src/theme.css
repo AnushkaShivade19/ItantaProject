@@ -137,15 +137,15 @@ body { color: var(--text-primary); }
 .stop-btn { height: 24px; border-radius: 6px; font-size: 12px; }
 
 /* approval / clarification cards inside the chat: flatten, accent edge */
-.col-chat .surface,
-.col-chat section[data-testid^="approval-card"],
-.col-chat section[data-testid="clarification-card"] {
+[data-testid="chat-panel"] .surface,
+[data-testid="chat-panel"] section[data-testid^="approval-card"],
+[data-testid="chat-panel"] section[data-testid="clarification-card"] {
     background: var(--surface) !important; border: 1px solid var(--border) !important;
     box-shadow: inset 2px 0 0 var(--accent) !important; border-radius: 10px !important; padding: 14px !important;
 }
-.col-chat .btn-primary { background: var(--accent); color: #1a0f0b; border-radius: 8px; font-size: 13px; padding: 8px 14px; }
-.col-chat .btn-primary:hover { background: #e0886b; }
-.col-chat .btn-secondary { border-radius: 8px; font-size: 13px; padding: 8px 14px; }
+[data-testid="chat-panel"] .btn-primary { background: var(--accent); color: #1a0f0b; border-radius: 8px; font-size: 13px; padding: 8px 14px; }
+[data-testid="chat-panel"] .btn-primary:hover { background: #e0886b; }
+[data-testid="chat-panel"] .btn-secondary { border-radius: 8px; font-size: 13px; padding: 8px 14px; }
 
 /* ---------- code ---------- */
 .code-pre { background: var(--bg); font-size: 12.5px; }
