@@ -1,5 +1,11 @@
 import { Cpu, Thermometer } from "@phosphor-icons/react";
 
+/**
+ * Component displaying configuration details for a single agent.
+ * @param {Object} props - The component props.
+ * @param {Object} props.agent - The agent configuration object.
+ * @returns {JSX.Element}
+ */
 function AgentConfigCard({ agent }) {
   return (
     <div
@@ -28,6 +34,12 @@ function AgentConfigCard({ agent }) {
   );
 }
 
+/**
+ * Component for the header section of the configuration panel.
+ * @param {Object} props - The component props.
+ * @param {Object} props.config - The global backend configuration.
+ * @returns {JSX.Element}
+ */
 function ConfigHeader({ config }) {
   return (
     <div className="flex items-center justify-between mb-5">
@@ -44,6 +56,13 @@ function ConfigHeader({ config }) {
   );
 }
 
+/**
+ * Main component displaying the system configuration and agent details.
+ * @param {Object} props - The component props.
+ * @param {Object} props.config - The global backend configuration.
+ * @param {Array} props.agents - The list of configured agents.
+ * @returns {JSX.Element|null}
+ */
 export default function ConfigPanel({ config, agents }) {
   if (!config) return null;
   return (

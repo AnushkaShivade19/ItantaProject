@@ -1,16 +1,33 @@
 import { Lifebuoy, WarningCircle } from "@phosphor-icons/react";
 
+/**
+ * Extracts recovery feedback strings from the task list.
+ * @param {Array} tasks - The list of task objects.
+ * @returns {Array} An array of feedback objects.
+ */
 const extractFeedback = (tasks) => {
   const feedbacks = [];
   for (const t of tasks || []) {
-    const match = t.detail?.match(/\[RECOVERY FEEDBACK\]\n([\s\S]+)$/);
-    if (match) {
-      feedbacks.push({ task_id: t.id, title: t.title, feedback: match[1].trim() });
+    const legacy = t.detail?.match(/\[RECOVERY FEEDBACK\]\n([\s\S]+)$/);
+    const text = t.recovery_feedback || (legacy && legacy[1]);
+    if (text) {
+      const meta = [
+        t.failure_class,
+        t.rewrite_test ? "rewrite test" : null,
+        t.fix_attempts ? `attempt ${t.fix_attempts}` : null,
+      ].filter(Boolean).join(" · ");
+      feedbacks.push({ task_id: t.id, title: meta ? `${t.title} (${meta})` : t.title, feedback: text.trim() });
     }
   }
   return feedbacks;
 };
 
+/**
+ * Main component for displaying LLM diagnostic feedback when tests fail.
+ * @param {Object} props - The component props.
+ * @param {Object} props.run - The active run data.
+ * @returns {JSX.Element}
+ */
 export default function RecoveryCard({ run }) {
   const feedbacks = extractFeedback(run?.tasks);
 

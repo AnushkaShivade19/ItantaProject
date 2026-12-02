@@ -1,153 +1,141 @@
-import { useCallback, useMemo, useState } from "react";
-import Header from "./components/Header";
-import Sidebar from "./components/Sidebar";
-import AgentPipeline from "./components/AgentPipeline";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChatCircle, FolderSimple, TreeStructure, X } from "@phosphor-icons/react";
+import ProjectRail from "./components/ProjectRail";
+import AgentRail from "./components/AgentRail";
+import Workbench from "./components/Workbench";
+import ChatPanel from "./components/ChatPanel";
+import Home from "./components/Home";
 import ConfigPanel from "./components/ConfigPanel";
-import SpecEditor from "./components/SpecEditor";
-import RunSummary from "./components/RunSummary";
-import ClarificationCard from "./components/ClarificationCard";
-import SpecificationCard from "./components/SpecificationCard";
-import ArchitectureCard from "./components/ArchitectureCard";
-import TaskListCard from "./components/TaskListCard";
-import TestSuiteCard from "./components/TestSuiteCard";
-import CodeFilesCard from "./components/CodeFilesCard";
-import LivePreviewCard from "./components/LivePreviewCard";
-import ProjectsCard from "./components/ProjectsCard";
-import ValidatorCard from "./components/ValidatorCard";
-import RecoveryCard from "./components/RecoveryCard";
+import Resizer, { useWidth } from "./components/Resizer";
 import { useAgenticBoot } from "./hooks/useAgenticBoot";
 import { useActiveRun } from "./hooks/useActiveRun";
-import { EVENT_LEVEL_TO_LOG_LEVEL } from "./lib/constants";
+import { fetchRuns } from "./lib/api";
+import { statusesOf, waitingAgent } from "./lib/run";
 
-const timeOnly = (iso) =>
-  iso ? iso.split("T")[1].replace("Z", "").slice(0, 12) : "";
+const KEY_RUN = "skynet.activeRunId";
+const RUNS_REFRESH_MS = 5000;
 
-const mapEventToLog = (ev) => ({
-  id: `${ev.run_id}-${ev.ts}-${ev.agent}`,
-  ts: timeOnly(ev.ts),
-  level: EVENT_LEVEL_TO_LOG_LEVEL[ev.level] || "info",
-  agent: ev.agent,
-  msg: ev.message,
-});
-
-const isRunBusy = (run) =>
-  run && (run.status === "pending" || run.status === "running");
-
-const agentStatusesFromRun = (run, pipeline) => {
-  const base = Object.fromEntries(pipeline.map((n) => [n.name, "idle"]));
-  if (!run?.agents) return base;
-  for (const [name, agent] of Object.entries(run.agents)) {
-    // If agent is error but run is still running, it is retrying
-    base[name] = (agent.status === "error" && run.status === "running") ? "running" : agent.status;
-  }
-  return base;
+const store = {
+  get: (k) => { try { return window.localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v == null ? window.localStorage.removeItem(k) : window.localStorage.setItem(k, v); } catch { /* ignore */ } },
 };
 
-const computePhaseStatus = (run) =>
-  run
-    ? `run ${run.id.slice(0, 8)} · ${run.status}`
-    : "phase-4 · architect+planner ready · awaiting phase-5 qa";
+function useRuns() {
+  const [runs, setRuns] = useState([]);
+  const reload = useCallback(() => {
+    fetchRuns().then((d) => setRuns(Array.isArray(d) ? d : d?.runs || [])).catch(() => {});
+  }, []);
+  useEffect(() => {
+    reload();
+    const t = setInterval(reload, RUNS_REFRESH_MS);
+    return () => clearInterval(t);
+  }, [reload]);
+  return [runs, reload];
+}
 
-function ErrorBanner({ error }) {
-  if (!error) return null;
-  return (
-    <div
-      data-testid="error-banner"
-      className="surface p-3 text-sm"
-      style={{ borderColor: "var(--state-error)", color: "var(--state-error)" }}
-    >
-      Backend unreachable: {error}
+/**
+ * Four columns, like an IDE with an agent beside it:
+ *   projects · agents (graph + what each did) · preview/code · chat & approvals.
+ * With no project open: projects + a single prompt.
+ */
+export default function App() {
+  const [activeId, setActiveId] = useState(() => store.get(KEY_RUN));
+  const [railOpen, setRailOpen] = useState(() => !store.get(KEY_RUN));
+  const [picked, setPicked] = useState(undefined);  // undefined = follow the live agent, null = none open
+  const [tab, setTab] = useState("preview");
+  const [settings, setSettings] = useState(false);
+  const [sheet, setSheet] = useState(null);         // "agents" | "chat" on narrow screens
+  const { health, config, pipeline, agents: agentsCfg, error } = useAgenticBoot();
+  const { run, events, error: runError } = useActiveRun(activeId);
+  const [runs, reloadRuns] = useRuns();
+  // Adjustable columns (remembered per browser).
+  const [railW, setRailW, railDef] = useWidth("skynet.w.rail", 236, 200, 380);
+  const [agentsW, setAgentsW, agentsDef] = useWidth("skynet.w.agents", 280, 220, 460);
+  const [chatW, setChatW, chatDef] = useWidth("skynet.w.chat", 400, 320, 720);
+  const widths = { "--rail-w": `${railW}px`, "--agents-w": `${agentsW}px`, "--chat-w": `${chatW}px` };
+
+  useEffect(() => store.set(KEY_RUN, activeId), [activeId]);
+  useEffect(() => { if (runError && /404/.test(runError)) setActiveId(null); }, [runError]);
+  useEffect(() => { setPicked(undefined); setTab("preview"); }, [activeId]);
+
+  const statuses = useMemo(() => statusesOf(run), [run]);
+  const labels = useMemo(() => Object.fromEntries((pipeline || []).map((n) => [n.name, n.label])), [pipeline]);
+  const liveAgent = useMemo(() => waitingAgent(run) || Object.keys(statuses).find((n) => statuses[n] === "running") || null, [run, statuses]);
+  const selected = picked === undefined ? liveAgent : picked;
+  // Output tab: the agent you picked, else the live one, else the one that failed, else the report.
+  const failedAgent = useMemo(() => Object.keys(statuses).find((n) => statuses[n] === "error") || null, [statuses]);
+  const outputAgent = selected || liveAgent || failedAgent || (run?.status === "completed" ? "release" : null);
+
+  // A new decision brings the chat (where you answer) into view on small screens.
+  const waitKey = run?.status === "awaiting_input" ? `${run.id}:${run.pending_approval?.kind || "q"}` : null;
+  useEffect(() => { if (waitKey && window.innerWidth < 1280) setSheet("chat"); }, [waitKey]);
+
+  const openRun = useCallback((id) => { setActiveId(id); setSettings(false); setRailOpen(false); }, []);
+  const newProject = useCallback(() => { setActiveId(null); setSettings(false); setRailOpen(true); }, []);
+  const started = useCallback((id) => { setActiveId(id); setRailOpen(false); reloadRuns(); }, [reloadRuns]);
+  const showOutput = useCallback((name) => { setPicked(name); setTab("output"); setSheet(null); }, []);
+
+  const railExpanded = railOpen || !run;
+  const rail = (
+    <>
+      <aside className="col-rail" data-expanded={railExpanded}>
+        <ProjectRail runs={runs} activeId={activeId} onSelect={openRun} onNew={newProject} health={health}
+          onSettings={() => setSettings(true)} expanded={railExpanded} onToggle={() => setRailOpen((v) => !v)} live={statuses && Object.values(statuses).includes("running")} />
+      </aside>
+      {railExpanded && <Resizer width={railW} onChange={setRailW} def={railDef} side="left" label="Resize projects" className="resizer-rail" />}
+    </>
+  );
+
+  const banner = error && (
+    <div className="text-xs px-4 py-2 border-b" style={{ color: "var(--state-error)", borderColor: "var(--border-subtle)" }} data-testid="error-banner">
+      Backend offline — start it with <span className="font-mono">uvicorn server:app</span>
     </div>
   );
-}
 
-function DashboardFooter({ phaseStatus }) {
-  return (
-    <footer className="pt-4 pb-8 text-[11px] font-mono text-muted-ink flex items-center justify-between">
-      <div>Skynet · FastAPI + Skynet</div>
-      <div>{phaseStatus}</div>
-    </footer>
-  );
-}
-
-function AppContent({ nav, activeRun, busy, onRunStarted, onResumed, logs, pipeline, statuses, config, agents }) {
-  // If we are on the default dashboard or intake, show the centered Launch Pipeline UX
-  if (nav === "dashboard" || nav === "intake") {
+  if (settings) {
     return (
-      <div className="max-w-4xl mx-auto space-y-8 mt-10">
-        <AgentPipeline pipeline={pipeline} statuses={statuses} />
-        <SpecEditor onRunStarted={onRunStarted} busy={busy} />
-        <RunSummary run={activeRun} />
-        <ClarificationCard run={activeRun} onResumed={onResumed} />
+      <div className="app-shell" data-testid="app-root" style={widths}>
+        {rail}
+        <main className="flex-1 min-w-0 flex flex-col">
+          <div className="col-head"><span className="font-medium">Settings</span><span className="flex-1" />
+            <button type="button" className="icon-btn" onClick={() => setSettings(false)} aria-label="Close settings"><X size={15} /></button></div>
+          <div className="flex-1 overflow-y-auto p-6 inspector-body"><div className="max-w-5xl mx-auto">{config && <ConfigPanel config={config} agents={agentsCfg} />}</div></div>
+        </main>
       </div>
     );
   }
 
-  // Handle specific agent tabs using full width
-  if (nav === "architect") return <div className="max-w-6xl mx-auto"><ArchitectureCard run={activeRun} /></div>;
-  if (nav === "planner") return <div className="max-w-6xl mx-auto space-y-6"><SpecificationCard run={activeRun} /><TaskListCard run={activeRun} /></div>;
-  if (nav === "qa") return <div className="max-w-6xl mx-auto"><TestSuiteCard run={activeRun} /></div>;
-  if (nav === "coder") return <div className="max-w-6xl mx-auto"><CodeFilesCard run={activeRun} /></div>;
-  if (nav === "validator") return <div className="max-w-6xl mx-auto"><ValidatorCard run={activeRun} /></div>;
-  if (nav === "recovery") return <div className="max-w-6xl mx-auto"><RecoveryCard run={activeRun} /></div>;
-  if (nav === "preview") return <div className="max-w-6xl mx-auto"><LivePreviewCard run={activeRun} /></div>;
-  
-  if (nav === "projects" || nav === "runs") return <div className="w-full px-4"><ProjectsCard /></div>;
-  
-  if (nav === "config") return <div className="max-w-6xl mx-auto">{config && <ConfigPanel config={config} agents={agents} />}</div>;
-
-  return (
-    <div className="flex items-center justify-center h-64 text-muted-ink">
-      <p>Select a tab from the sidebar to view its content.</p>
-    </div>
-  );
-}
-
-export default function App() {
-  const [nav, setNav] = useState("intake");
-  const [activeRunId, setActiveRunId] = useState(null);
-  const { health, config, pipeline, agents, phases, logs, error } =
-    useAgenticBoot();
-  const { run: activeRun, events: runEvents, error: runError } =
-    useActiveRun(activeRunId);
-
-  const statuses = agentStatusesFromRun(activeRun, pipeline);
-  const mergedLogs = useMemo(
-    () => [...logs, ...runEvents.map(mapEventToLog)],
-    [logs, runEvents]
-  );
-  const handleRunStarted = useCallback((id) => {
-    setActiveRunId(id);
-    setNav("dashboard");
-  }, []);
-  const handleResumed = useCallback(() => {}, []);
-  const busy = isRunBusy(activeRun);
-  const phaseStatus = computePhaseStatus(activeRun);
-
-  return (
-    <div className="App min-h-screen" data-testid="app-root">
-      <Header health={health} />
-      <div className="flex">
-        <Sidebar active={nav} onSelect={setNav} />
-        <main className="flex-1 p-4 md:p-8 relative overflow-y-auto h-[calc(100vh-3.5rem)]">
-          <AppContent 
-            nav={nav} 
-            activeRun={activeRun} 
-            busy={busy} 
-            onRunStarted={handleRunStarted} 
-            onResumed={handleResumed} 
-            logs={mergedLogs} 
-            pipeline={pipeline} 
-            statuses={statuses}
-            config={config}
-            agents={agents}
-          />
-          
-          <div className="mt-16">
-            {/* Removed DashboardFooter per user request */}
-          </div>
-        </main>
+  if (!run) {
+    return (
+      <div className="app-shell" data-testid="app-root" style={widths}>
+        {rail}
+        <main className="flex-1 min-w-0 flex flex-col">{banner}<Home onStarted={started} /></main>
       </div>
+    );
+  }
+
+  return (
+    <div className="app-shell" data-testid="app-root" style={widths}>
+      {rail}
+      {sheet && <div className="scrim xl:hidden" onClick={() => setSheet(null)} />}
+      <aside className="col-agents" data-open={sheet === "agents"}>
+        <AgentRail run={run} events={events} pipeline={pipeline} statuses={statuses}
+          selected={selected} onSelect={(n) => setPicked(n)} onOutput={showOutput} />
+      </aside>
+      <Resizer width={agentsW} onChange={setAgentsW} def={agentsDef} side="left" label="Resize agents" className="resizer-agents" />
+      <main className="col-main">
+        {banner}
+        <div className="mobile-bar">
+          <button type="button" className="rail-btn !h-8 !px-3 sm:!hidden" onClick={() => setRailOpen(true)}><FolderSimple size={14} /> Projects</button>
+          <button type="button" className="rail-btn !h-8 !px-3 lg:!hidden" onClick={() => setSheet("agents")}><TreeStructure size={14} /> Agents</button>
+          <button type="button" className="rail-btn !h-8 !px-3" onClick={() => setSheet("chat")}><ChatCircle size={14} /> Chat</button>
+        </div>
+        <Workbench run={run} tab={tab} onTab={setTab} outputAgent={outputAgent} labels={labels} />
+      </main>
+      <Resizer width={chatW} onChange={setChatW} def={chatDef} side="right" label="Resize chat" className="resizer-chat" />
+      <aside className="col-chat" data-open={sheet === "chat"}>
+        <ChatPanel run={run} events={events} labels={labels} onStarted={started} onClose={() => setSheet(null)} />
+      </aside>
     </div>
   );
 }

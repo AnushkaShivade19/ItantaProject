@@ -22,7 +22,9 @@ source .venv/bin/activate
 uvicorn server:app --host 0.0.0.0 --port 8000
 ```
 
-*Note: Ensure your environment variables (e.g., API keys, database connections) are properly configured in the backend `.env` file before starting the server.*
+*Note: `backend/.env` needs an LLM key (`GROQ_API_KEY`, or `<AGENT>_API_KEY` per agent) and `DATABASE_URL=postgresql+psycopg://agentic:<password>@127.0.0.1:5432/agentic`. Start PostgreSQL first with `docker compose up -d postgres` from the repo root (its password comes from `POSTGRES_PASSWORD` in the root `.env`). Without `DATABASE_URL` the framework falls back to the SQLite file `backend/data/agentic.db`. `MONGO_URL` is no longer used.*
+
+*CLI alternative with interactive human checkpoints: `python main.py run "<your spec>"` (add `--auto-approve` for unattended runs). Framework self-tests: `python -m pytest -q` in `backend/`.*
 
 ---
 

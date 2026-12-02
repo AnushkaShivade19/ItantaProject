@@ -1,135 +1,120 @@
 """
-Designer Agent — Generates UI layouts, styles, and frontend components.
+Designer Agent — generates UI layouts, styles, and frontend components.
 
-This agent reads the task specification and UI requirements to output frontend files
-like React components, CSS, HTML, etc., focusing entirely on layout and design.
+Only tasks whose target files include frontend code (.js/.jsx/.ts/.tsx/
+.html/.css) reach the LLM; backend-only tasks are skipped without an API
+call. Like the Coder, all output is **staged** for the ``code_review``
+gate (FR-09) and passes through the guardrails.
 """
+
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
-from .base_agent import BaseAgent
+from core.guardrails import is_frontend_path
+from core.workspace import Workspace, stage_generated_files
 
-OUTPUT_ROOT = Path(__file__).parent.parent / "output_projects"
+from .backend_coder_agent import MAX_FILES_CHARS, build_feedback, cap_total, current_files_for
+from .base_agent import BaseAgent
 
 SYSTEM_PROMPT = """You are the Designer Agent in an AI software-generation pipeline.
 
 You receive ONE task with:
 - task.title, task.detail
 - task.files: target file paths for UI/Frontend components
-- architecture_modules: high-level module map
+- failing_test: the test the UI must satisfy (if any)
+- current_files: current content of those files
+- feedback: why the previous attempt failed (if any)
+- architecture_modules / apis: what the UI talks to
+- coding_standards: rules you must follow
 
-Your job: write the frontend implementation (HTML, CSS, React components) that satisfy the design requirements. Provide visually excellent, modern UI code.
+Your job: write the frontend implementation (React components, HTML, CSS)
+that satisfies the design requirements and the failing test. Visually clean, modern UI.
 
 Required JSON shape — return ONLY this object:
 {
   "files": [
-    {
-      "path": "<relative path matching task.files entry>",
-      "content": "<COMPLETE file content as a single string>"
-    }
+    {"path": "<relative path matching a task.files entry>", "content": "<COMPLETE file content>"}
   ],
   "rationale": "<1 sentence describing the design choices>"
 }
 
-LANGUAGE AWARENESS & RULES:
-- Write modern, idiomatic React functional components, HTML, and vanilla CSS or Tailwind as appropriate.
-- Each file MUST be COMPLETE — do not output partial code or placeholders like `... # TODO`.
+RULES:
+- Modern, idiomatic React functional components; vanilla CSS or Tailwind.
+- Only write frontend files (js/jsx/ts/tsx/html/css). Never write tests or backend code.
+- Each file MUST be COMPLETE — no placeholders like `... # TODO`.
 - NEVER output anything outside the JSON object.
 """
 
+
 class DesignerAgent(BaseAgent):
+    """
+    DesignerAgent implementation.
+    """
     name = "designer"
 
     async def execute(self, run_id: str, **kwargs: Any) -> dict[str, Any]:  # noqa: ARG002
+        """
+        Stage frontend files for tasks that target UI code.
+
+        Args:
+            run_id (str): The run ID.
+
+        Returns:
+            dict[str, Any]: Summary with number of staged files.
+        """
         run = self.state.get(run_id)
         if run is None:
             raise RuntimeError(f"unknown run_id={run_id}")
         if not run.tasks:
             raise RuntimeError("designer requires planner tasks")
         arch = run.architecture or {}
+        ws = Workspace(run_id)
 
-        out_dir = OUTPUT_ROOT / run_id
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        total_files = 0
+        staged_total = 0
+        worked = 0
         for task in run.tasks:
-            if getattr(task, "code_file_paths", None):
-                # If code files were already generated for this task by the designer, skip to save tokens
-                has_existing = any((OUTPUT_ROOT.parent / p).exists() for p in task.code_file_paths)
-                if has_existing:
-                    total_files += len(task.code_file_paths)
-                    continue
+            if task.designer_done:
+                continue
+            if any(is_frontend_path(f) for f in task.files):
+                staged_total += len(await self._design_for_task(run_id, task, arch, ws))
+                worked += 1
+            self.state.update_task(run_id, task.id, designer_done=True)
 
-            paths = await self._design_for_task(run_id, task, arch, out_dir)
-            total_files += len(paths)
-            import asyncio
-            await asyncio.sleep(5.0)
-
-        summary = f"designer: {total_files} files across {len(run.tasks)} tasks"
+        summary = f"designer: staged {staged_total} file(s) for {worked} UI task(s)"
         self.log(run_id, summary, level="success")
-        return {"summary": summary, "files_written": total_files}
+        return {"summary": summary, "files_staged": staged_total}
 
-    async def _design_for_task(
-        self,
-        run_id: str,
-        task: Any,
-        arch: dict[str, Any],
-        out_dir: Path,
-    ) -> list[str]:
+    async def _design_for_task(self, run_id: str, task: Any, arch: dict[str, Any],
+                               ws: Workspace) -> list[dict[str, Any]]:
+        test_content = ws.read(ws.project_rel(task.test_file_path)) if task.test_file_path else ""
         payload = {
-            "task": {
-                "id": task.id,
-                "title": task.title,
-                "detail": task.detail,
-                "files": task.files,
-            },
+            "task": {"id": task.id, "title": task.title, "detail": task.detail,
+                     "files": [f for f in task.files if is_frontend_path(f)]},
+            "failing_test": (test_content or "")[:3500],
+            "current_files": cap_total(current_files_for(ws, task), MAX_FILES_CHARS),
             "architecture_modules": arch.get("modules", []),
+            "apis": arch.get("apis", []),
+            "coding_standards": self.coding_standards(),
+            "feedback": build_feedback(task) or None,
         }
         result = await self.call_groq_json(
             run_id=run_id,
             system_prompt=SYSTEM_PROMPT,
             user_prompt=(
-                "Implement the UI/frontend code for this task if applicable. If it's purely a backend task, return an empty files list.\n\n"
+                "Implement the UI/frontend code for this task.\n\n"
                 f"```json\n{json.dumps(payload, indent=2)}\n```"
             ),
         )
-        return self._persist_files(run_id, task, result, out_dir)
-
-    def _persist_files(
-        self,
-        run_id: str,
-        task: Any,
-        result: dict[str, Any],
-        out_dir: Path,
-    ) -> list[str]:
         files = result.get("files") or []
         if not isinstance(files, list):
             raise RuntimeError(f"designer: invalid files payload for task {task.id}")
-
-        written: list[str] = []
-        for f in files:
-            rel = str(f.get("path", "")).lstrip("/")
-            content = f.get("content", "")
-            if not rel or not isinstance(content, str) or not content.strip():
-                continue
-            target = (out_dir / rel).resolve()
-            if not str(target).startswith(str(out_dir.resolve())):
-                self.log(run_id,
-                         f"refusing path outside sandbox: {rel}",
-                         level="error", task_id=task.id)
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
-            written.append(str(target.relative_to(OUTPUT_ROOT.parent)))
-
-        if written:
-            self.state.set_task_code_files(run_id, task.id, written)
-            self.log(
-                run_id,
-                f"task {task.id} · {len(written)} file(s) designed",
-                rationale=str(result.get("rationale", ""))[:120],
-            )
-        return written
+        files = [f for f in files if isinstance(f, dict) and is_frontend_path(str(f.get("path", "")))]
+        staged = stage_generated_files(
+            state=self.state, guardrails=self.guardrails, workspace=ws, run_id=run_id,
+            agent=self.name, task_id=task.id, files=files, log=self.log,
+        )
+        self.log(run_id, f"task {task.id} · {len(staged)} UI file(s) staged",
+                 task_id=task.id, rationale=str(result.get("rationale", ""))[:120])
+        return staged

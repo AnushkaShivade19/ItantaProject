@@ -8,8 +8,19 @@ import {
 } from "../lib/api";
 import { HEALTH_REFRESH_INTERVAL_MS, MAX_LOG_LINES } from "../lib/constants";
 
+/**
+ * Generates a current timestamp string.
+ * @returns {string} Formatted timestamp.
+ */
 const nowTs = () => new Date().toISOString().split("T")[1].replace("Z", "");
 
+/**
+ * Creates a structured log entry object.
+ * @param {string} msg - Log message.
+ * @param {string} level - Log level.
+ * @param {string} agent - The source agent or component.
+ * @returns {Object} Log entry.
+ */
 const makeLogEntry = (msg, level, agent) => ({
   id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   ts: nowTs(),
@@ -18,11 +29,21 @@ const makeLogEntry = (msg, level, agent) => ({
   msg,
 });
 
+/**
+ * Appends a log entry to a list, capping the list size.
+ * @param {Array} prev - Previous logs.
+ * @param {Object} entry - New log entry.
+ * @returns {Array} Capped array of logs.
+ */
 const appendCapped = (prev, entry) => {
   const next = [...prev, entry];
   return next.length > MAX_LOG_LINES ? next.slice(-MAX_LOG_LINES) : next;
 };
 
+/**
+ * Fetches all necessary initialization data for the dashboard.
+ * @returns {Promise<Object>} Aggregated dashboard payload.
+ */
 const loadDashboardData = () =>
   Promise.all([
     fetchHealth(),
@@ -38,11 +59,23 @@ const loadDashboardData = () =>
     phases,
   }));
 
+/**
+ * Determines the skynet configuration log message.
+ * @param {boolean} skynetOk - Whether skynet is configured.
+ * @returns {Object} Log message and level.
+ */
 const skynetStatusLog = (skynetOk) => ({
   msg: skynetOk ? "skynet key configured" : "skynet key missing — add to backend/.env",
   level: skynetOk ? "success" : "warn",
 });
 
+/**
+ * Runs the initial boot sequence to fetch system state.
+ * @param {Object} mountedRef - Ref indicating if the component is mounted.
+ * @param {Object} setters - React state setters.
+ * @param {Function} addLog - Function to append logs.
+ * @param {Function} setError - Function to set error state.
+ */
 const runBootSequence = async (mountedRef, setters, addLog, setError) => {
   try {
     const payload = await loadDashboardData();
@@ -68,6 +101,12 @@ const runBootSequence = async (mountedRef, setters, addLog, setError) => {
   }
 };
 
+/**
+ * Starts an interval to periodically refresh backend health status.
+ * @param {Object} mountedRef - Ref indicating if the component is mounted.
+ * @param {Function} setHealth - State setter for health data.
+ * @returns {number} The interval ID.
+ */
 const startHealthPoller = (mountedRef, setHealth) => {
   const refresh = async () => {
     try {
@@ -85,6 +124,7 @@ const startHealthPoller = (mountedRef, setHealth) => {
 /**
  * Boots the dashboard once, then polls health on a fixed interval.
  * Exposes a capped log buffer with a stable `addLog` reference.
+ * @returns {Object} Dashboard state including health, config, and logs.
  */
 export function useAgenticBoot() {
   const [health, setHealth] = useState(null);

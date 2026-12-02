@@ -1,12 +1,26 @@
-version: '3.8'
+# Framework stack. Persistence is PostgreSQL 16 (backend/db/).
+#   * POSTGRES_PASSWORD comes from ./.env (git-ignored) — compose refuses to start without it
+#   * local development: `docker compose up -d postgres` and set
+#       DATABASE_URL=postgresql+psycopg://agentic:<password>@127.0.0.1:5432/agentic
+#     in backend/.env (the port is published on localhost only)
+#   * without DATABASE_URL the backend falls back to a SQLite file (tests use this)
 
 services:
-  mongodb:
-    image: mongo:6.0
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: agentic
+      POSTGRES_USER: agentic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
-      - "27017:27017"
+      - "127.0.0.1:5432:5432"
     volumes:
-      - mongo_data:/data/db
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentic -d agentic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
   backend:
@@ -16,17 +30,18 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - MONGO_URL=mongodb://mongodb:27017
-      - DB_NAME=agentic_framework
-      # Note: Make sure your GROQ_API_KEY is in backend/.env
+      - DATABASE_URL=postgresql+psycopg://agentic:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/agentic
+      # LLM key comes from backend/.env (GROQ_API_KEY) — never commit it
     env_file:
       - ./backend/.env
     depends_on:
-      - mongodb
+      postgres:
+        condition: service_healthy
     volumes:
-      # Mount output so generated projects are accessible on the host
+      # Generated projects + checkpoint file copies stay accessible on the host
       - ./backend/output_projects:/app/output_projects
       - ./backend/logs:/app/logs
+      - backend_data:/app/data
 
   frontend:
     build:
@@ -40,4 +55,5 @@ services:
       - backend
 
 volumes:
-  mongo_data:
+  pg_data:
+  backend_data:

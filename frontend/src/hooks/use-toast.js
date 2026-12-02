@@ -37,6 +37,12 @@ const addToRemoveQueue = (toastId) => {
   toastTimeouts.set(toastId, timeout)
 }
 
+/**
+ * Reducer for managing toast notifications state.
+ * @param {Object} state - Current state.
+ * @param {Object} action - Action object.
+ * @returns {Object} New state.
+ */
 export const reducer = (state, action) => {
   switch (action.type) {
     case "ADD_TOAST":
@@ -101,6 +107,11 @@ function dispatch(action) {
   })
 }
 
+/**
+ * Imperative API to create or interact with a toast notification.
+ * @param {Object} props - Properties of the toast.
+ * @returns {Object} Toast handlers including id, dismiss, and update.
+ */
 function toast({
   ...props
 }) {
@@ -132,6 +143,10 @@ function toast({
   }
 }
 
+/**
+ * Hook to manage toast notifications within a React component.
+ * @returns {Object} Toast state and interaction methods.
+ */
 function useToast() {
   const [state, setState] = React.useState(memoryState)
 

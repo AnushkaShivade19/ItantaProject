@@ -6,8 +6,21 @@ import {
   Stack,
 } from "@phosphor-icons/react";
 
+/**
+ * Checks if the specification object is finalized and ready to display.
+ * @param {Object} spec - The specification object.
+ * @returns {boolean} True if the spec is ready.
+ */
 const isReady = (spec) => spec && spec.mode === "spec" && spec.project_name;
 
+/**
+ * Renders a common section heading with an icon and optional count badge.
+ * @param {Object} props - The component props.
+ * @param {React.ElementType} props.Icon - The Phosphor icon component.
+ * @param {string} props.label - The heading label.
+ * @param {number} [props.count] - Optional count to display.
+ * @returns {JSX.Element}
+ */
 function SectionHeading({ Icon, label, count }) {
   return (
     <div className="flex items-center justify-between mb-2">
@@ -22,6 +35,13 @@ function SectionHeading({ Icon, label, count }) {
   );
 }
 
+/**
+ * Renders a simple bulleted list of strings.
+ * @param {Object} props - The component props.
+ * @param {Array<string>} props.items - The list of items to display.
+ * @param {string} props.testId - Test ID for the list container.
+ * @returns {JSX.Element}
+ */
 function BulletList({ items, testId }) {
   if (!items || items.length === 0) {
     return <div className="text-[12px] text-muted-ink font-mono">—</div>;
@@ -41,6 +61,12 @@ function BulletList({ items, testId }) {
   );
 }
 
+/**
+ * Renders the tech stack definition as a grid.
+ * @param {Object} props - The component props.
+ * @param {Object} props.stack - The key-value map of tech stack choices.
+ * @returns {JSX.Element|null}
+ */
 function TechStack({ stack }) {
   if (!stack) return null;
   const entries = Object.entries(stack).filter(([, v]) =>
@@ -63,6 +89,12 @@ function TechStack({ stack }) {
   );
 }
 
+/**
+ * Renders the header for the specification card.
+ * @param {Object} props - The component props.
+ * @param {Object} props.spec - The specification data.
+ * @returns {JSX.Element}
+ */
 function SpecCardHeader({ spec }) {
   return (
     <div className="flex items-start justify-between mb-3 gap-3">
@@ -87,6 +119,12 @@ function SpecCardHeader({ spec }) {
   );
 }
 
+/**
+ * Renders the Q&A clarifications that influenced the specification.
+ * @param {Object} props - The component props.
+ * @param {Array<Object>} props.clarifications - The list of clarification Q&As.
+ * @returns {JSX.Element|null}
+ */
 function ClarificationsSection({ clarifications }) {
   if (!clarifications || clarifications.length === 0) return null;
   return (
@@ -108,6 +146,12 @@ function ClarificationsSection({ clarifications }) {
   );
 }
 
+/**
+ * Renders the project constraints list.
+ * @param {Object} props - The component props.
+ * @param {Array<string>} props.constraints - The list of constraints.
+ * @returns {JSX.Element|null}
+ */
 function ConstraintsSection({ constraints }) {
   if (!constraints || constraints.length === 0) return null;
   return (
@@ -119,8 +163,12 @@ function ConstraintsSection({ constraints }) {
 }
 
 /**
- * Renders the final structured specification emitted by the Intake
- * Agent. Hidden until the spec is ready.
+ * Renders the final structured specification emitted by the Intake Agent.
+ * Hidden until the spec is ready.
+ *
+ * @param {Object} props - Component props.
+ * @param {Object} props.run - The active run data.
+ * @returns {JSX.Element|null}
  */
 export default function SpecificationCard({ run }) {
   const spec = run?.specification;

@@ -3,6 +3,13 @@ import { Desktop, Code } from "@phosphor-icons/react";
 import { fetchAllRunFiles } from "../lib/api";
 import { SandpackProvider, SandpackLayout, SandpackPreview } from "@codesandbox/sandpack-react";
 
+/**
+ * Component for rendering a live preview of the generated code.
+ * Supports a sandboxed view (Sandpack) and a deployed iframe view.
+ * @param {Object} props - The component props.
+ * @param {Object} props.run - The active run data containing the generated files.
+ * @returns {JSX.Element|null}
+ */
 export default function LivePreviewCard({ run }) {
   const [files, setFiles] = useState({});
   const [loading, setLoading] = useState(true);

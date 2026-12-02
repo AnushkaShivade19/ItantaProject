@@ -6,6 +6,15 @@ import {
 } from "@phosphor-icons/react";
 import { fetchRunFile } from "../lib/api";
 
+/**
+ * Renders the clickable header for a test file row.
+ * @param {Object} props - The component props.
+ * @param {Object} props.file - The test file metadata.
+ * @param {boolean} props.expanded - Whether the row is expanded.
+ * @param {Function} props.onToggle - Toggle handler.
+ * @param {boolean} props.loading - Whether content is loading.
+ * @returns {JSX.Element}
+ */
 function TestFileHeader({ file, expanded, onToggle, loading }) {
   const Caret = expanded ? CaretDown : CaretRight;
   return (
@@ -32,6 +41,13 @@ function TestFileHeader({ file, expanded, onToggle, loading }) {
   );
 }
 
+/**
+ * Renders the content or error state of a loaded test file.
+ * @param {Object} props - The component props.
+ * @param {string} props.content - The raw file content.
+ * @param {string|null} props.error - Any loading error.
+ * @returns {JSX.Element}
+ */
 function TestFileBody({ content, error }) {
   if (error) {
     return (
@@ -59,6 +75,13 @@ function TestFileBody({ content, error }) {
   );
 }
 
+/**
+ * Renders an expandable row for a test file, lazily loading its content.
+ * @param {Object} props - The component props.
+ * @param {string} props.runId - The run ID.
+ * @param {Object} props.file - The test file metadata.
+ * @returns {JSX.Element}
+ */
 export function TestFileRow({ runId, file }) {
   const [expanded, setExpanded] = useState(false);
   const [content, setContent] = useState(null);

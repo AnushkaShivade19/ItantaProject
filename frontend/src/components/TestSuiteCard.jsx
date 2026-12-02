@@ -9,6 +9,11 @@ import {
 import { fetchRunFile } from "../lib/api";
 import { TestFileRow } from "./TestFileRow";
 
+/**
+ * Extracts test files from the task list.
+ * @param {Array} tasks - The list of tasks.
+ * @returns {Array} List of test file metadata objects.
+ */
 const collectTestFiles = (tasks) =>
   (tasks || [])
     .filter((t) => t.test_file_path)
@@ -19,6 +24,12 @@ const collectTestFiles = (tasks) =>
       status: t.status,
     }));
 
+/**
+ * Renders the header for the test suite card.
+ * @param {Object} props - The component props.
+ * @param {number} props.count - Total number of test files.
+ * @returns {JSX.Element}
+ */
 function TestSuiteHeader({ count }) {
   return (
     <div className="flex items-start justify-between mb-3 gap-3">
@@ -41,6 +52,12 @@ function TestSuiteHeader({ count }) {
   );
 }
 
+/**
+ * Main component displaying the generated test suite files (TDD).
+ * @param {Object} props - The component props.
+ * @param {Object} props.run - The active run data.
+ * @returns {JSX.Element|null}
+ */
 export default function TestSuiteCard({ run }) {
   const files = collectTestFiles(run?.tasks);
   if (!run || files.length === 0) return null;

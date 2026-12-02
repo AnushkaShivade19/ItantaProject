@@ -1,6 +1,11 @@
 import { ShieldCheck, CheckCircle, XCircle } from "@phosphor-icons/react";
 import { TestFileRow } from "./TestFileRow";
 
+/**
+ * Extracts test files from the task list.
+ * @param {Array} tasks - The list of tasks.
+ * @returns {Array} List of test file metadata objects.
+ */
 const collectTestFiles = (tasks) =>
   (tasks || [])
     .filter((t) => t.test_file_path)
@@ -11,6 +16,12 @@ const collectTestFiles = (tasks) =>
       status: t.status,
     }));
 
+/**
+ * Main component displaying the test execution results (Validator Agent output).
+ * @param {Object} props - The component props.
+ * @param {Object} props.run - The active run data.
+ * @returns {JSX.Element}
+ */
 export default function ValidatorCard({ run }) {
   const results = run?.test_results;
   

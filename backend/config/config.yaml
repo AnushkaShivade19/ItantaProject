@@ -1,79 +1,138 @@
 # ================================================================
 # Agentic AI Software Development Framework — Configuration
 # ================================================================
-# All runtime settings. Environment variables still take precedence
-# for secrets (see backend/.env -> GROQ_API_KEY).
+# Single source of truth for ALL runtime behaviour (NFR-03):
+# guardrails, retry limits, human-in-the-loop checkpoints, validation.
+# Secrets never live here — API keys come from backend/.env
+# (GROQ_API_KEY, or <AGENT>_API_KEY to override per agent).
 # ================================================================
 
 framework:
   name: "Agentic AI Software Development Framework"
-  version: "0.6.0"
+  version: "0.7.0"
   mode: "tdd-first"    # tdd-first | code-first
 
 # ------------------------------------------------------------------
-# LLM settings — Groq is the primary provider. Each agent can
-# override the default with its own model.
+# LLM settings — routed through LiteLLM, so any provider works.
 # ------------------------------------------------------------------
 llm:
   provider: "groq"
-  default_model: "llama-3.3-70b-versatile"
-  fast_model: "llama-3.1-8b-instant"
+  # Llama 3.x was retired on Groq (model_not_found); verified available + JSON mode:
+  default_model: "openai/gpt-oss-120b"
+  fast_model: "openai/gpt-oss-20b"
   temperature: 0.2
-  max_tokens: 4096
+  max_tokens: 3000              # default cap per call; agents override below
   timeout_seconds: 90
   json_mode_supported: true
+  reasoning_effort: "low"       # gpt-oss reasoning models: ~40% fewer completion tokens
+  # When the primary model's per-minute budget is busy, use another model —
+  # each model has its OWN free-tier quota, so this doubles throughput.
+  fallback_models: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+  rate_limit_retries: 6         # 429s retried inside the LLM call (not the whole agent)
 
-# Per-agent model assignments. Keep powerful models for reasoning,
-# fast models for ceremonial / structured tasks.
+  # Free-tier protection (core/rate_limiter.py). Limits are per Groq ORGANISATION
+  # and per model — all API keys of one account share them.
+  rate_limits:
+    safety_factor: 0.85         # never plan to use more than 85% of a limit
+    prefer_wait_seconds: 8      # wait this long for the primary before falling back
+    default: {tpm: 8000, rpm: 30, rpd: 1000, tpd: 200000}
+    models:
+      openai/gpt-oss-120b: {tpm: 8000, rpm: 30, rpd: 1000, tpd: 200000}
+      openai/gpt-oss-20b: {tpm: 8000, rpm: 30, rpd: 1000, tpd: 200000}
+
+# Per-agent model assignments. Powerful models for code, fast ones for structure.
 agents:
   intake:
-    model: "llama-3.1-8b-instant"
+    model: "openai/gpt-oss-20b"
+    max_tokens: 1500
     temperature: 0.3
-    description: "Parses user spec & asks clarifying questions."
+    description: "Requirements: parses spec & asks clarifying questions."
   architect:
-    model: "llama-3.1-8b-instant"
+    model: "openai/gpt-oss-120b"
+    max_tokens: 2500
     temperature: 0.2
-    description: "Designs the system: folders, APIs, DB schema."
+    description: "Design: folders, modules, data models, API contracts."
   planner:
-    model: "llama-3.1-8b-instant"
+    model: "openai/gpt-oss-120b"
+    max_tokens: 2500
     temperature: 0.2
-    description: "Breaks the architecture into atomic, testable tasks."
-  qa:
-    model: "llama-3.3-70b-versatile"
-    temperature: 0.1
-    description: "Writes FAILING pytest tests first (TDD)."
-  designer:
-    model: "llama-3.3-70b-versatile"
-    temperature: 0.2
-    description: "Writes UI and frontend code to satisfy the design."
-  backend_coder:
-    model: "llama-3.3-70b-versatile"
-    temperature: 0.2
-    description: "Writes code that makes the QA tests pass."
-  validator:
-    model: "llama-3.1-8b-instant"
+    description: "Planning: ordered atomic tasks with risk + checkpoints."
+  plan_review:
+    model: "none"
     temperature: 0.0
-    description: "Runs pytest + lint and reports results."
+    description: "Human checkpoint: approve / reject the plan (FR-06)."
+  qa:
+    model: "openai/gpt-oss-120b"
+    max_tokens: 2000
+    temperature: 0.1
+    description: "TDD: writes FAILING tests first and proves they fail."
+  designer:
+    model: "openai/gpt-oss-120b"
+    max_tokens: 3000
+    temperature: 0.2
+    description: "Implementation: UI / frontend code (staged)."
+  backend_coder:
+    model: "openai/gpt-oss-120b"
+    max_tokens: 3000
+    temperature: 0.2
+    description: "Implementation: code that makes the tests pass (staged)."
+  code_review:
+    model: "none"
+    temperature: 0.0
+    description: "Human checkpoint: review diff before files are written (FR-09)."
+  validator:
+    model: "openai/gpt-oss-20b"
+    max_tokens: 1000
+    temperature: 0.0
+    description: "Verification: runs tests, lint and type checks."
+  security_audit:
+    model: "openai/gpt-oss-120b"
+    max_tokens: 1800
+    temperature: 0.0
+    description: "FR-14: audits code for injection, auth flaws and logic errors."
   recovery:
-    model: "llama-3.1-8b-instant"
+    model: "openai/gpt-oss-120b"
+    max_tokens: 2500
     temperature: 0.3
-    description: "Analyses failures and proposes fixes."
+    description: "Diagnoses failures, targets fixes, escalates to a human."
+  release:
+    model: "none"
+    temperature: 0.0
+    description: "Release: Docker packaging + workflow summary report."
 
 # ------------------------------------------------------------------
-# Retry policy — applied by the orchestrator on agent failure.
+# Retry policy.
+#   max_attempts / backoff_seconds  -> infrastructure failures of ONE agent
+#                                      (LLM timeout, 429, bad JSON)
+#   max_recovery_loops              -> validation failures: how many
+#                                      validate -> recover -> regenerate
+#                                      cycles before escalating to a human
+#   hard_fail_after                 -> absolute cap on infra retries per run
 # ------------------------------------------------------------------
 retry:
   max_attempts: 5
-  backoff_seconds: 30      # Groq free-tier 70b TPM resets every minute
-  escalate_after: 3       # hand off to Recovery agent after N fails
-  hard_fail_after: 8      # abort run entirely after N total retries
+  backoff_seconds: 5       # rate limits are handled by the limiter; this is for other errors
+  max_recovery_loops: 3
+  stagnation_loops: 2       # escalate early if passing tests do not improve for N loops
+  hard_fail_after: 50
 
 # ------------------------------------------------------------------
-# Guardrails — enforced by the Validator agent.
+# Human-in-the-loop checkpoints.
+# ------------------------------------------------------------------
+hitl:
+  plan_approval: true            # FR-06: pause for plan approval before coding
+  code_review: "threshold"       # FR-09: always | threshold | never
+  require_approval_on_security_flags: true
+  respect_task_checkpoints: true # planner-flagged checkpoint tasks need approval
+  escalate_on_exhausted_retries: true  # false -> mark run failed instead
+
+# ------------------------------------------------------------------
+# Guardrails — enforced in core/guardrails.py on EVERY generated file.
 # ------------------------------------------------------------------
 guardrails:
+  require_approval_above_files: 5   # staged file changes above this need a human
   forbid_network_calls_in_tests: true
-  require_type_hints: false
+  require_type_hints: false         # true -> mypy errors become blocking
   max_file_bytes: 65536
   max_tasks_per_project: 40
   allowed_languages:
@@ -82,6 +141,98 @@ guardrails:
     - typescript
     - html
     - css
+  # Generated code may never write to these paths (glob, project-relative)
+  forbidden_paths:
+    - ".git/*"
+    - ".env"
+    - "*.pem"
+    - "*.key"
+  # Agents that write production code may not edit tests (keeps TDD honest)
+  protect_tests_from_coder: true
+  # Security-sensitive patterns -> flagged in the diff and require approval
+  security_patterns:
+    - id: "eval-exec"
+      pattern: "\\b(eval|exec)\\s*\\("
+      severity: "high"
+      description: "Dynamic code execution"
+    - id: "shell-injection"
+      pattern: "(os\\.system\\s*\\(|shell\\s*=\\s*True)"
+      severity: "high"
+      description: "Shell command execution"
+    - id: "destructive-fs"
+      pattern: "(shutil\\.rmtree|os\\.remove|os\\.unlink|rm\\s+-rf)"
+      severity: "medium"
+      description: "File deletion"
+    - id: "unsafe-deserialization"
+      pattern: "(pickle\\.loads?|yaml\\.load\\s*\\((?![^)]*Loader))"
+      severity: "high"
+      description: "Unsafe deserialization"
+    - id: "sql-string-format"
+      pattern: "(execute\\s*\\(\\s*f[\"']|execute\\s*\\([^)]*%\\s)"
+      severity: "high"
+      description: "Possible SQL injection via string formatting"
+    - id: "hardcoded-secret"
+      pattern: "(?i)(api_key|secret|password|token)\\s*=\\s*[\"'][A-Za-z0-9_\\-]{12,}[\"']"
+      severity: "high"
+      description: "Hard-coded credential"
+
+# ------------------------------------------------------------------
+# Coding standards injected into every code-generating prompt (FR-08).
+# ------------------------------------------------------------------
+coding_standards:
+  - "Python: PEP 8, type hints on public functions, docstrings on modules and classes."
+  - "Validate all external input with pydantic models or explicit checks."
+  - "Never hard-code secrets; read configuration from environment variables."
+  - "Keep functions small and single-purpose; no placeholder or TODO code."
+  - "Backend must be Python. Frontend (if any) must be React."
+
+# ------------------------------------------------------------------
+# Planning — sized for small apps on the free tier (fewer tasks = fewer calls).
+# ------------------------------------------------------------------
+planning:
+  min_tasks: 3
+  max_tasks: 8
+
+# ------------------------------------------------------------------
+# Verification stage.
+# ------------------------------------------------------------------
+validation:
+  test_timeout_seconds: 120
+  verify_red_phase: true        # FR-11: run tests right after QA writes them
+  regenerate_green_tests: true  # a test that passes before code exists is rewritten once
+  run_lint: true                # ruff
+  lint_blocking_codes: ["E9", "F63", "F7", "F82"]  # syntax errors / undefined names
+  run_type_check: true          # mypy (advisory unless require_type_hints)
+  llm_review: false             # optional advisory LLM code review
+  detect_test_special_casing: true  # fail validation if code hard-codes test inputs
+
+# ------------------------------------------------------------------
+# Security audit (FR-14) — runs after validation passes, before release.
+# ------------------------------------------------------------------
+security:
+  enabled: true
+  static_scan: true             # regex rules from guardrails.security_patterns
+  llm_audit: true               # LLM review for injection / auth / logic flaws
+  block_severity: "high"        # findings at or above this trigger a fix loop
+  max_fix_loops: 2              # automatic fix attempts before asking a human
+  max_chars_per_batch: 9000     # code sent to the auditor per LLM call (fits 8k TPM)
+
+# ------------------------------------------------------------------
+# Checkpoints + rollback (FR-17).
+# A snapshot of project files + run state is taken after key stages;
+# snapshots taken while validation is green are "passing" checkpoints.
+# ------------------------------------------------------------------
+checkpoints:
+  enabled: true
+  stages: ["plan_review", "qa", "validator", "security_audit", "release"]
+  max_kept: 12                  # oldest pruned; latest passing one always kept
+
+# ------------------------------------------------------------------
+# Release stage.
+# ------------------------------------------------------------------
+release:
+  generate_docker: true
+  generate_readme: true
 
 # ------------------------------------------------------------------
 # Paths (relative to backend/)

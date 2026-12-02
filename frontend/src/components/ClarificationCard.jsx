@@ -2,12 +2,30 @@ import { useState } from "react";
 import { PaperPlaneRight, Question, Spinner } from "@phosphor-icons/react";
 import { answerRun } from "../lib/api";
 
+/**
+ * Checks if all pending questions have been answered.
+ * @param {Array} questions - The list of question objects.
+ * @param {Object} answers - A map of question IDs to current answer values.
+ * @returns {boolean} True if every question has a non-empty answer.
+ */
 const allAnswered = (questions, answers) =>
   questions.every((q) => (answers[q.id] || "").trim().length > 0);
 
+/**
+ * Safely extracts an error message from an API exception.
+ * @param {Error|Object} err - The error object.
+ * @returns {string} The error message.
+ */
 const extractErrorMessage = (err) =>
   err?.response?.data?.detail || err?.message || "failed to send";
 
+/**
+ * Renders the header section of the clarification card.
+ * @param {Object} props - The component props.
+ * @param {string} props.reasoning - The LLM's rationale for needing clarification.
+ * @param {number} props.count - The number of pending questions.
+ * @returns {JSX.Element}
+ */
 function ClarifyHeader({ reasoning, count }) {
   return (
     <div className="flex items-start justify-between mb-3 gap-3">
@@ -32,6 +50,16 @@ function ClarifyHeader({ reasoning, count }) {
   );
 }
 
+/**
+ * Renders a single selectable option button for multiple-choice questions.
+ * @param {Object} props - The component props.
+ * @param {string} props.qid - The question ID.
+ * @param {string} props.opt - The option text.
+ * @param {boolean} props.selected - Whether this option is currently selected.
+ * @param {boolean} props.disabled - Whether the input is disabled.
+ * @param {Function} props.onPick - Callback when the option is selected.
+ * @returns {JSX.Element}
+ */
 function OptionButton({ qid, opt, selected, disabled, onPick }) {
   return (
     <button
@@ -51,6 +79,15 @@ function OptionButton({ qid, opt, selected, disabled, onPick }) {
   );
 }
 
+/**
+ * Renders the appropriate input control (options or text) for a question.
+ * @param {Object} props - The component props.
+ * @param {Object} props.question - The question definition.
+ * @param {string} props.value - The current answer value.
+ * @param {Function} props.onChange - Callback when the answer changes.
+ * @param {boolean} props.disabled - Whether the input is disabled.
+ * @returns {JSX.Element}
+ */
 function QuestionOptions({ question, value, onChange, disabled }) {
   const opts = question.options;
   if (Array.isArray(opts) && opts.length > 0) {
@@ -82,6 +119,16 @@ function QuestionOptions({ question, value, onChange, disabled }) {
   );
 }
 
+/**
+ * Renders a single clarification question and its input control.
+ * @param {Object} props - The component props.
+ * @param {Object} props.question - The question definition.
+ * @param {string} props.value - The current answer value.
+ * @param {Function} props.onChange - Callback when the answer changes.
+ * @param {boolean} props.disabled - Whether the input is disabled.
+ * @param {number} props.index - The question index (0-based).
+ * @returns {JSX.Element}
+ */
 function QuestionRow({ question, value, onChange, disabled, index }) {
   return (
     <div
@@ -105,6 +152,15 @@ function QuestionRow({ question, value, onChange, disabled, index }) {
   );
 }
 
+/**
+ * Renders the list of all pending clarification questions.
+ * @param {Object} props - The component props.
+ * @param {Array} props.questions - The list of question objects.
+ * @param {Object} props.answers - The current answer values map.
+ * @param {Function} props.onAnswer - Callback when an answer changes.
+ * @param {boolean} props.disabled - Whether the inputs are disabled.
+ * @returns {JSX.Element}
+ */
 function QuestionList({ questions, answers, onAnswer, disabled }) {
   return (
     <div>
@@ -122,6 +178,14 @@ function QuestionList({ questions, answers, onAnswer, disabled }) {
   );
 }
 
+/**
+ * Renders the submit button for the clarification form.
+ * @param {Object} props - The component props.
+ * @param {boolean} props.canSubmit - Whether submission is allowed.
+ * @param {boolean} props.submitting - Whether a submission is currently in progress.
+ * @param {Function} props.onClick - The click handler.
+ * @returns {JSX.Element}
+ */
 function SubmitButton({ canSubmit, submitting, onClick }) {
   return (
     <button
@@ -146,7 +210,13 @@ function SubmitButton({ canSubmit, submitting, onClick }) {
   );
 }
 
-/** Local state controller for the clarification form. */
+/**
+ * Local state controller for the clarification form.
+ * @param {string} runId - The active run ID.
+ * @param {Array} questions - The list of pending questions.
+ * @param {Function} onResumed - Callback when the pipeline successfully resumes.
+ * @returns {Object} Form state and methods.
+ */
 function useClarificationForm(runId, questions, onResumed) {
   const [answers, setAnswers] = useState({});
   const [submitting, setSubmitting] = useState(false);
@@ -180,6 +250,12 @@ function useClarificationForm(runId, questions, onResumed) {
 
 /**
  * Clarification card — shown whenever `run.status == "awaiting_input"`.
+ * Prompts the user for additional details before the pipeline proceeds.
+ *
+ * @param {Object} props - Component props.
+ * @param {Object} props.run - The active run data.
+ * @param {Function} props.onResumed - Callback triggered on successful submission.
+ * @returns {JSX.Element|null}
  */
 export default function ClarificationCard({ run, onResumed }) {
   const spec = run?.specification || {};

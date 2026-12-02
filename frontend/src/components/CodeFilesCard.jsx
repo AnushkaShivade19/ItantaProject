@@ -8,6 +8,11 @@ import {
 } from "@phosphor-icons/react";
 import { fetchRunFile } from "../lib/api";
 
+/**
+ * Collects all generated code files from the given list of tasks.
+ * @param {Array} tasks - The list of tasks.
+ * @returns {Array} A flattened array of code file objects with task metadata.
+ */
 const collectCodeFiles = (tasks) => {
   const out = [];
   for (const t of tasks || []) {
@@ -19,6 +24,13 @@ const collectCodeFiles = (tasks) => {
   return out;
 };
 
+/**
+ * Component for displaying the content or error state of a file.
+ * @param {Object} props - The component props.
+ * @param {string} props.content - The raw code content.
+ * @param {string|null} props.error - Any error encountered while fetching the content.
+ * @returns {JSX.Element}
+ */
 function FileBody({ content, error }) {
   if (error) {
     return (
@@ -46,6 +58,15 @@ function FileBody({ content, error }) {
   );
 }
 
+/**
+ * Component for the header row of a file, which toggles expansion.
+ * @param {Object} props - The component props.
+ * @param {Object} props.file - The file metadata.
+ * @param {boolean} props.expanded - Whether the file body is visible.
+ * @param {Function} props.onToggle - The toggle handler.
+ * @param {boolean} props.loading - Whether the file content is currently loading.
+ * @returns {JSX.Element}
+ */
 function FileHeader({ file, expanded, onToggle, loading }) {
   const Caret = expanded ? CaretDown : CaretRight;
   const filename = file.path.split("/").slice(-1)[0];
@@ -73,6 +94,13 @@ function FileHeader({ file, expanded, onToggle, loading }) {
   );
 }
 
+/**
+ * Component representing a single file row, handling lazy loading of its content.
+ * @param {Object} props - The component props.
+ * @param {string} props.runId - The run ID.
+ * @param {Object} props.file - The file metadata.
+ * @returns {JSX.Element}
+ */
 function FileRow({ runId, file }) {
   const [expanded, setExpanded] = useState(false);
   const [content, setContent] = useState(null);
@@ -111,6 +139,13 @@ function FileRow({ runId, file }) {
   );
 }
 
+/**
+ * Component rendering the card's header and summary metrics.
+ * @param {Object} props - The component props.
+ * @param {number} props.count - Total number of generated code files.
+ * @param {number} props.taskCount - Number of tasks these files belong to.
+ * @returns {JSX.Element}
+ */
 function CardHeader({ count, taskCount }) {
   return (
     <div className="flex items-start justify-between mb-3 gap-3">
@@ -134,6 +169,12 @@ function CardHeader({ count, taskCount }) {
   );
 }
 
+/**
+ * Main component displaying the generated implementation code files.
+ * @param {Object} props - The component props.
+ * @param {Object} props.run - The active run data containing the tasks.
+ * @returns {JSX.Element|null}
+ */
 export default function CodeFilesCard({ run }) {
   const files = collectCodeFiles(run?.tasks);
   if (!run || files.length === 0) return null;

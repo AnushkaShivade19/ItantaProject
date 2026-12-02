@@ -20,10 +20,12 @@ Return dict shape:
     {"mode": "awaiting_input", "summary": "..."} on clarification round
     {"mode": "spec", "summary": "...", "specification": {...}} on success
 """
+
 from __future__ import annotations
 
 from typing import Any
 
+from core.artifacts import write_specification
 from core.state_manager import RunStatus
 
 from .base_agent import BaseAgent
@@ -58,6 +60,8 @@ SHAPE B — spec ready:
   "specification": {
     "project_name": "<kebab-case-name>",
     "description": "<1-2 sentence human description>",
+    "summary": "<3-5 sentence project summary: users, purpose, scope>",
+    "proposed_architecture": "<3-5 sentences: components, data flow, storage, how it will be tested>",
     "features": ["feature A", "feature B", "feature C", ...],
     "constraints": ["constraint 1", "constraint 2"],
     "tech_stack": {
@@ -87,6 +91,15 @@ MAX_QUESTIONS_PER_ROUND = 3
 
 
 def _format_clarifications(clarifications: list[dict[str, str]]) -> str:
+    """
+    Format prior clarifications into a readable string for the prompt.
+
+    Args:
+        clarifications (list[dict[str, str]]): List of clarification Q&As.
+
+    Returns:
+        str: A formatted string summarizing past clarifications.
+    """
     if not clarifications:
         return ""
     lines: list[str] = ["\n\nPrior clarifications:"]
@@ -97,9 +110,22 @@ def _format_clarifications(clarifications: list[dict[str, str]]) -> str:
 
 
 class IntakeAgent(BaseAgent):
+    """
+    IntakeAgent implementation.
+    """
     name = "intake"
 
     async def execute(self, run_id: str, **kwargs: Any) -> dict[str, Any]:  # noqa: ARG002
+        """
+        Execute the Intake agent to process the user's brief.
+
+        Args:
+            run_id (str): The run ID.
+            **kwargs: Additional parameters (unused).
+
+        Returns:
+            dict[str, Any]: A dictionary containing the agent's outcome state.
+        """
         run = self.state.get(run_id)
         if run is None:
             raise RuntimeError(f"unknown run_id={run_id}")
@@ -130,20 +156,36 @@ class IntakeAgent(BaseAgent):
     def _handle_clarify(
         self, run_id: str, result: dict[str, Any], clarifications: list[dict[str, str]]
     ) -> dict[str, Any]:
+        """
+        Handle the scenario where the LLM requests clarification.
+
+        Args:
+            run_id (str): The run ID.
+            result (dict[str, Any]): The LLM response containing the questions.
+            clarifications (list[dict[str, str]]): Previous clarifications.
+
+        Returns:
+            dict[str, Any]: The outcome dictionary indicating pending input.
+        """
         questions = list(result.get("questions", []))[:MAX_QUESTIONS_PER_ROUND]
         reasoning = result.get("reasoning", "")
 
-        self.state.set_specification(run_id, {
-            "mode": "clarify",
-            "clarifications": clarifications,
-            "pending_questions": questions,
-            "reasoning": reasoning,
-        })
+        self.state.set_specification(
+            run_id,
+            {
+                "mode": "clarify",
+                "clarifications": clarifications,
+                "pending_questions": questions,
+                "reasoning": reasoning,
+            },
+        )
         self.state.update_run(run_id, status=RunStatus.awaiting_input)
-        self.log(run_id,
-                 f"awaiting {len(questions)} clarification(s)",
-                 level="warn",
-                 reasoning=reasoning)
+        self.log(
+            run_id,
+            f"awaiting {len(questions)} clarification(s)",
+            level="warn",
+            reasoning=reasoning,
+        )
         return {
             "mode": "awaiting_input",
             "summary": f"{len(questions)} clarifying question(s) pending",
@@ -153,6 +195,17 @@ class IntakeAgent(BaseAgent):
     def _handle_spec(
         self, run_id: str, result: dict[str, Any], clarifications: list[dict[str, str]]
     ) -> dict[str, Any]:
+        """
+        Handle the scenario where the LLM produces a finalized specification.
+
+        Args:
+            run_id (str): The run ID.
+            result (dict[str, Any]): The LLM response containing the spec.
+            clarifications (list[dict[str, str]]): Previous clarifications.
+
+        Returns:
+            dict[str, Any]: The outcome dictionary indicating success.
+        """
         spec = dict(result.get("specification", {}))
         spec["mode"] = "spec"
         spec["clarifications"] = clarifications
@@ -161,11 +214,17 @@ class IntakeAgent(BaseAgent):
         spec.setdefault("constraints", [])
         spec.setdefault("tech_stack", {})
         spec.setdefault("acceptance_criteria", [])
+        spec.setdefault("summary", spec.get("description", ""))
+        spec.setdefault("proposed_architecture", "")
         self.state.set_specification(run_id, spec)
-        self.log(run_id,
-                 f"spec ready · {spec.get('project_name')} · "
-                 f"{len(spec.get('features', []))} features",
-                 level="success")
+        paths = write_specification(run_id, spec)
+        self.log(run_id, f"specification artifacts written · {len(paths)} files")
+        self.log(
+            run_id,
+            f"spec ready · {spec.get('project_name')} · "
+            f"{len(spec.get('features', []))} features",
+            level="success",
+        )
         return {
             "mode": "spec",
             "summary": f"spec: {spec.get('project_name')}",

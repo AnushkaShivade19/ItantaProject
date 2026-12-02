@@ -95,6 +95,7 @@ mongo_data/
 # Ignore backend logs and generated events
 backend/logs/
 backend/output_projects/
+backend/data/
 
 # Ignore specific JSONL event logs
 *.jsonl
@@ -102,3 +103,7 @@ backend/output_projects/
 # Ignore any local build artifacts in the backend
 backend/dist/
 backend/build/
+
+# Large media and local secrets are never committed
+demoVideo.mp4
+*.mp4
