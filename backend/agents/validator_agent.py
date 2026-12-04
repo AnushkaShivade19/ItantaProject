@@ -21,7 +21,7 @@ from typing import Any
 
 from core.integrity import detect_test_special_casing
 from core.state_manager import TaskStatus
-from core.test_runner import run_mypy, run_ruff, run_test_file
+from core.test_runner import run_mypy, run_ruff, run_test_file, skip_type_check
 from core.workspace import Workspace
 
 from .base_agent import BaseAgent
@@ -94,11 +94,13 @@ class ValidatorAgent(BaseAgent):
                     for i in lint["issues"][:60]))
 
         types: dict[str, Any] = {}
-        if vcfg.get("run_type_check", True):
+        if vcfg.get("run_type_check", True) and not skip_type_check():
             types = run_mypy(ws.root, timeout)
             self.log(run_id, f"type check · {types.get('errors', 0)} error(s)")
             if types.get("errors"):
                 sections.append("=== mypy ===\n" + types.get("output", ""))
+        elif vcfg.get("run_type_check", True):
+            self.log(run_id, "type check skipped · low-memory host")
         types_blocking = bool(self.guardrails.require_type_hints and types.get("errors"))
 
         integrity: list[dict[str, Any]] = []

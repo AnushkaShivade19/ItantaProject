@@ -195,6 +195,21 @@ def run_ruff(root: Path, timeout: int, blocking_codes: list[str]) -> dict[str, A
             "advisory": len(issues) - blocking, "output": ""}
 
 
+def skip_type_check() -> bool:
+    """
+    True when mypy should not run in this environment.
+
+    mypy needs 150 MB+ on top of a ~440 MB process, which pushes a 512 MB
+    free-tier container (Render) into swapping until the host restarts it.
+    Type checking is advisory, so it is skipped there by default.
+    ``SKIP_TYPE_CHECK=0`` forces it on, ``SKIP_TYPE_CHECK=1`` forces it off.
+    """
+    flag = os.environ.get("SKIP_TYPE_CHECK", "").strip().lower()
+    if flag in ("0", "false", "no"):
+        return False
+    return flag in ("1", "true", "yes") or bool(os.environ.get("RENDER"))
+
+
 def run_mypy(root: Path, timeout: int) -> dict[str, Any]:
     """
     Type-check the project with mypy (advisory by default).

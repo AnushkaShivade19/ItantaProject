@@ -64,6 +64,10 @@ Rules:
 - risk_level: high for auth/security, payments, data deletion, concurrency,
   external integrations; medium for business rules; low for simple CRUD/glue.
 - checkpoint: true for high-risk tasks a human should review before code lands.
+- If the spec asks for a UI, web page or frontend, include at least one task whose
+  files are the UI files named in the spec or architecture (.html / .css / .js),
+  e.g. static/index.html — the Designer agent writes those. Its test_focus should
+  check something a server-side test can see (e.g. GET / returns the page).
 - Test_focus is mandatory — never blank.
 - NEVER output anything outside the JSON object.
 """
